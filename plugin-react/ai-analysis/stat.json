@@ -894,7 +894,7 @@
       "last_update_time": "2026-11-10T17:49:39.272538"
     },
     "ISRG": {
-      "last_update_time": "2026-10-04T10:50:24.658544"
+      "last_update_time": "2026-11-30T23:21:24.107450"
     },
     "IT": {
       "last_update_time": "2026-11-24T20:38:56.758898"
@@ -909,7 +909,7 @@
       "last_update_time": "2026-11-05T14:04:40.942675"
     },
     "KINS": {
-      "last_update_time": "2026-10-04T10:50:53.002672"
+      "last_update_time": "2026-11-30T23:21:52.723580"
     },
     "KSPI": {
       "last_update_time": "2026-11-28T18:28:59.337242"
@@ -924,7 +924,7 @@
       "last_update_time": "2026-11-28T18:30:12.794073"
     },
     "LMAT": {
-      "last_update_time": "2026-10-04T10:51:22.094222"
+      "last_update_time": "2026-11-30T23:22:21.419359"
     },
     "LNTH": {
       "last_update_time": "2026-11-28T18:30:55.802964"
@@ -933,61 +933,61 @@
       "last_update_time": "2026-11-28T18:31:39.495635"
     },
     "LRCX": {
-      "last_update_time": "2026-10-06T16:26:03.526405"
+      "last_update_time": "2026-11-30T23:24:44.025457"
     },
     "M": {
       "last_update_time": "2026-11-28T18:32:17.270388"
     },
     "MA": {
-      "last_update_time": "2026-10-04T10:46:39.537413"
+      "last_update_time": "2026-11-30T23:17:05.123915"
     },
     "MATX": {
-      "last_update_time": "2026-10-04T10:47:07.538791"
+      "last_update_time": "2026-11-30T23:18:02.618249"
     },
     "MCHP": {
-      "last_update_time": "2026-10-05T19:00:36.058404"
+      "last_update_time": "2026-11-30T23:23:48.602991"
     },
     "MDT": {
-      "last_update_time": "2026-10-04T10:47:35.501069"
+      "last_update_time": "2026-11-30T23:18:30.599191"
     },
     "MEDP": {
-      "last_update_time": "2026-10-04T10:48:03.827410"
+      "last_update_time": "2026-11-30T23:18:59.726248"
     },
     "MELI": {
-      "last_update_time": "2026-10-04T10:48:32.079037"
+      "last_update_time": "2026-11-30T23:19:29.630075"
     },
     "MKC": {
       "last_update_time": "2026-11-16T14:43:07.605089"
     },
     "MMS": {
-      "last_update_time": "2026-10-05T19:01:20.244622"
+      "last_update_time": "2026-11-30T23:24:17.641645"
     },
     "MOH": {
       "last_update_time": "2026-10-13T17:13:09.301510"
     },
     "MORN": {
-      "last_update_time": "2026-10-04T10:49:00.703492"
+      "last_update_time": "2026-11-30T23:19:58.735510"
     },
     "MPT": {
       "last_update_time": "2026-11-19T18:49:08.930814"
     },
     "MS": {
-      "last_update_time": "2026-10-04T10:49:29.798459"
+      "last_update_time": "2026-11-30T23:20:27.920373"
     },
     "MSFT": {
-      "last_update_time": "2026-10-04T10:49:56.985336"
+      "last_update_time": "2026-11-30T23:20:55.156124"
     },
     "MTDR": {
-      "last_update_time": "2026-10-04T15:07:19.623474"
+      "last_update_time": "2026-11-30T23:22:49.475314"
     },
     "MU": {
-      "last_update_time": "2026-10-04T15:07:48.162692"
+      "last_update_time": "2026-11-30T23:23:18.828245"
     },
     "MYRG": {
       "last_update_time": "2026-11-10T17:50:10.999859"
     },
     "NDAQ": {
-      "last_update_time": "2026-10-08T13:17:04.806796"
+      "last_update_time": "2026-11-30T23:25:11.417261"
     },
     "NFLX": {
       "last_update_time": "2026-11-27T19:18:54.047866"
@@ -1002,7 +1002,7 @@
       "last_update_time": "2026-10-09T15:11:59.431181"
     },
     "NOMD": {
-      "last_update_time": "2026-10-08T13:17:53.487100"
+      "last_update_time": "2026-11-30T23:25:40.175534"
     },
     "NOW": {
       "last_update_time": "2026-11-23T22:16:31.745143"
@@ -1011,7 +1011,7 @@
       "last_update_time": "2026-10-10T16:04:02.618638"
     },
     "NTSK": {
-      "last_update_time": "2026-10-08T13:18:33.102838"
+      "last_update_time": "2026-11-30T23:26:19.226523"
     },
     "NVDA": {
       "last_update_time": "2026-10-08T17:02:53.778709"
@@ -1023,7 +1023,7 @@
       "last_update_time": "2026-11-19T18:38:22.257965"
     },
     "NXPI": {
-      "last_update_time": "2026-10-08T13:19:42.667453"
+      "last_update_time": "2026-11-30T23:26:48.503110"
     },
     "OKE": {
       "last_update_time": "2026-10-09T15:12:31.710921"
@@ -2747,7 +2747,7 @@
       "last_update_time": "2026-11-02T15:33:46.326175"
     },
     "IT": {
-      "last_update_time": "2026-11-15T16:39:26.215805"
+      "last_update_time": "2026-11-30T23:13:12.799859"
     },
     "JPM": {
       "last_update_time": "2026-11-02T15:34:22.681590"
@@ -3085,7 +3085,7 @@
       "last_update_time": "2026-11-11T17:56:31.479773"
     },
     "AAP": {
-      "last_update_time": "2026-11-14T16:34:54.966820"
+      "last_update_time": "2026-11-30T23:06:19.230942"
     },
     "AAPL": {
       "last_update_time": "2026-11-08T16:54:14.551458"
@@ -3232,13 +3232,13 @@
       "last_update_time": "2026-11-13T14:30:24.515541"
     },
     "EL": {
-      "last_update_time": "2026-11-14T16:28:19.625179"
+      "last_update_time": "2026-11-30T23:04:36.299408"
     },
     "EMN": {
       "last_update_time": "2026-11-27T19:35:31.760125"
     },
     "EPAM": {
-      "last_update_time": "2026-11-15T16:36:06.576419"
+      "last_update_time": "2026-11-30T23:07:01.563373"
     },
     "ETN": {
       "last_update_time": "2026-11-13T14:30:57.136655"
@@ -3352,7 +3352,7 @@
       "last_update_time": "2026-11-15T17:18:48.794468"
     },
     "IT": {
-      "last_update_time": "2026-11-15T16:37:15.548121"
+      "last_update_time": "2026-11-30T23:08:32.988026"
     },
     "JPM": {
       "last_update_time": "2026-11-14T16:45:03.687425"
@@ -3424,7 +3424,7 @@
       "last_update_time": "2026-11-15T17:18:19.602803"
     },
     "MPT": {
-      "last_update_time": "2026-11-14T16:21:24.959113"
+      "last_update_time": "2026-11-30T22:55:33.335274"
     },
     "MS": {
       "last_update_time": "2026-11-15T17:21:17.972087"
