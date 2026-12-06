@@ -64,8 +64,13 @@ prompts = load_prompts_from_dir(_SCRIPT_DIR / "prompts" / "stock")
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 MODEL_LIST = {
-    "gemini-2.5-flash": {"use_tool": True},
-    "gemini-3-flash-preview": {"use_tool": False}
+    "gemini-2.5-flash-lite": {"use_tool": True},
+    "gemini-4-hydrogen": {"use_tool": False},
+    "gemini-3.6-flash": {"use_tool": False},
+    "gemini-3-flash-preview": {"use_tool": False},
+    "gemini-3.5-flash-lite": {"use_tool": False},
+    "gemini-2.5-flash": {"use_tool": False},
+    "gemini-3.1-flash-lite": {"use_tool": False}
 }
 
 # Helpers to read API tuning parameters from environment variables.
