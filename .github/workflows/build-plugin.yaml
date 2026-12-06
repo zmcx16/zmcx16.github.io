@@ -15,6 +15,11 @@ on:
         description: 'update-threshold-days for watch_stock_list run'
         required: false
         default: '30'
+      skip_ai_analysis:
+        description: 'Skip AI analysis data generation'
+        required: false
+        type: boolean
+        default: false
   schedule:
     - cron:  '30 9 * * *'
 
@@ -63,6 +68,7 @@ jobs:
       run: |-
         python ./.github/script/build_config_from_template.py
     - name: get AI analysis data
+      if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.skip_ai_analysis != 'true' }}
       env:
         GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         GEMINI_API_VERSION: v1beta
