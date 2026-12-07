@@ -14,7 +14,7 @@ on:
       watch_update_threshold_days:
         description: 'update-threshold-days for watch_stock_list run'
         required: false
-        default: '30'
+        default: '8'
       skip_ai_analysis:
         description: 'Skip AI analysis data generation'
         required: false
