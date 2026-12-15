@@ -261,6 +261,18 @@
          "strike":37
       },
       {
+         "symbol":"ADBE",
+         "type":"put",
+         "expiry":"2027-01-15",
+         "strike":175
+      },
+      {
+         "symbol":"ALB",
+         "type":"put",
+         "expiry":"2027-01-15",
+         "strike":65
+      },
+      {
          "symbol":"AMZN",
          "type":"put",
          "expiry":"2026-12-18",
@@ -291,6 +303,18 @@
          "strike":19
       },
       {
+         "symbol":"CRM",
+         "type":"put",
+         "expiry":"2026-12-31",
+         "strike":140
+      },
+      {
+         "symbol":"FSLR",
+         "type":"put",
+         "expiry":"2026-12-31",
+         "strike":120
+      },
+      {
          "symbol":"KBR",
          "type":"put",
          "expiry":"2027-01-15",
@@ -315,16 +339,16 @@
          "strike":17.5
       },
       {
-         "symbol":"PFE",
-         "type":"put",
-         "expiry":"2026-12-11",
-         "strike":26
-      },
-      {
          "symbol":"QCOM",
          "type":"put",
          "expiry":"2026-12-18",
          "strike":120
+      },
+      {
+         "symbol":"T",
+         "type":"put",
+         "expiry":"2027-01-22",
+         "strike":19.5
       },
       {
          "symbol":"VALE",
