@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import json
 import time
@@ -105,7 +106,7 @@ def _get_env_list(name):
 def get_api_params():
     # Build API parameter dict from environment variables with sane defaults for analysis tasks
     params = {
-        'temperature': _get_env_float('GEMINI_TEMPERATURE', 0.0),
+        'temperature': _get_env_float('GEMINI_TEMPERATURE', 0.2),
         'top_p': _get_env_float('GEMINI_TOP_P', 0.8),
         'candidate_count': _get_env_int('GEMINI_CANDIDATE_COUNT', 1),
     }
@@ -175,11 +176,38 @@ class RateLimitError(Exception):
     """Exception raised when API rate limit (429) is hit."""
     pass
 
-def is_valid_markdown(text):
+def is_valid_markdown(text, max_chars=None):
     """Check if the response text is valid markdown format."""
     if not text or not isinstance(text, str):
         return False
-    
+
+    if max_chars is None:
+        max_chars = _get_env_int('GEMINI_MAX_MARKDOWN_CHARS', 60000)
+
+    # Check raw text BEFORE strip() so trailing whitespace loops are not hidden
+    raw_len = len(text)
+    if raw_len > max_chars:
+        logging.warning(f'Response too long: {raw_len} characters (limit: {max_chars})')
+        return False
+
+    # Reject runaway whitespace or character repetition loops (e.g. broken markdown tables)
+    if re.search(r'[\t ]{120,}', text):
+        logging.warning('Response contains excessive consecutive spaces/tabs (possible repetition loop)')
+        return False
+
+    if re.search(r'\n{20,}', text):
+        logging.warning('Response contains excessive consecutive newlines (possible repetition loop)')
+        return False
+
+    if re.search(r'(.)\1{200,}', text):
+        logging.warning('Response contains excessive repeated characters (possible repetition loop)')
+        return False
+
+    ws_count = sum(1 for ch in text if ch.isspace())
+    if raw_len > 0 and (ws_count / raw_len) > 0.5:
+        logging.warning(f'Response whitespace ratio too high: {ws_count / raw_len:.1%}')
+        return False
+
     text = text.strip()
     
     # Check if it's a JSON response (common error case)
@@ -349,6 +377,20 @@ def call_gemini_api(prompt, api_key, model_name, tools, max_retries=5, api_versi
                 executor.shutdown(wait=False)
                 logging.info(f"API call for {model_name} completed.")
 
+                # Reject truncated outputs (e.g. hitting MAX_TOKENS during a repetition loop)
+                if hasattr(response, 'candidates') and response.candidates:
+                    first_cand = response.candidates[0]
+                    finish_reason = getattr(first_cand, 'finish_reason', None)
+                    if finish_reason is not None and 'MAX_TOKENS' in str(finish_reason).upper():
+                        if attempt < max_retries - 1:
+                            wait_time = 30
+                            logging.warning(f'Truncated response (finish_reason={finish_reason}) for {model_name}, retry {attempt + 1}/{max_retries} after {wait_time}s')
+                            time.sleep(wait_time)
+                            continue
+                        else:
+                            logging.error(f'Truncated response (finish_reason={finish_reason}) after {max_retries} retries for {model_name}')
+                            return None
+
                 # Robustly extract text from various SDK response shapes
                 resp_text = None
                 try:
@@ -478,6 +520,9 @@ def should_update_summary(stat_data, prompt_key, threshold_days=7):
         return True
 
 def save_analysis_result(output_base_dir, prompt_key, symbol, content):
+    if not is_valid_markdown(content):
+        logging.error(f'Refusing to save invalid markdown for {symbol} ({prompt_key})')
+        return False
     output_dir = output_base_dir / prompt_key
     output_dir.mkdir(parents=True, exist_ok=True)
     
@@ -486,6 +531,7 @@ def save_analysis_result(output_base_dir, prompt_key, symbol, content):
         f.write(content)
     
     logging.info(f'Saved analysis for {symbol} to {output_file}')
+    return True
 
 def build_summary_prompt_with_context(prompt: str, cfg: dict, workspace_root: pathlib.Path) -> str:
     """Pre-inject local file content into a summary prompt based on the 'inject' config."""
@@ -518,13 +564,27 @@ def build_summary_prompt_with_context(prompt: str, cfg: dict, workspace_root: pa
             ai_analysis_dir = workspace_root / 'plugin-react' / 'ai-analysis'
             md_sections = []
             missing = []
+            max_inject_chars = _get_env_int('GEMINI_MAX_INJECT_CHARS', 400000)
+            injected_chars = 0
             for symbol in portfolio_symbols:
                 found = False
                 for md_dir in md_dirs:
                     md_file = ai_analysis_dir / md_dir / f'{symbol}.md'
                     if md_file.exists():
                         content = md_file.read_text(encoding='utf-8')
+                        if not is_valid_markdown(content):
+                            logging.warning(f"Skipping invalid/corrupted stock MD file: {md_file}")
+                            continue
+                        # Collapse excessive table-padding whitespace to save input tokens
+                        content = re.sub(r'[ \t]{20,}', ' ', content)
+                        if injected_chars + len(content) > max_inject_chars:
+                            logging.warning(
+                                f"Reached GEMINI_MAX_INJECT_CHARS ({max_inject_chars}); "
+                                f"stopping stock MD injection at {symbol} ({md_dir})"
+                            )
+                            break
                         md_sections.append(f"### {symbol} ({md_dir})\n{content}")
+                        injected_chars += len(content)
                         found = True
                         break
                 if not found:
@@ -534,7 +594,7 @@ def build_summary_prompt_with_context(prompt: str, cfg: dict, workspace_root: pa
                     "## 【個股深度分析報告 (from plugin-react/ai-analysis)】\n\n"
                     + "\n\n---\n\n".join(md_sections)
                 )
-                logging.info(f"Injected {len(md_sections)} stock MD files")
+                logging.info(f"Injected {len(md_sections)} stock MD files ({injected_chars} chars)")
             if missing:
                 logging.warning(f"No .md analysis files found for: {missing}")
         except Exception as ex:
@@ -548,11 +608,15 @@ def build_summary_prompt_with_context(prompt: str, cfg: dict, workspace_root: pa
 
 
 def save_summary_result(workspace_root, output_path, content):
+    if not is_valid_markdown(content):
+        logging.error(f'Refusing to save invalid markdown summary to {output_path}')
+        return False
     output_file = workspace_root / output_path
     output_file.parent.mkdir(parents=True, exist_ok=True)
     with open(output_file, 'w', encoding='utf-8') as f:
         f.write(content)
     logging.info(f'Saved summary analysis to {output_file}')
+    return True
 
 if __name__ == "__main__":
     root_logger = logging.getLogger()
@@ -652,8 +716,7 @@ if __name__ == "__main__":
                         sys.exit(0)
                     break
 
-                if result:
-                    save_summary_result(workspace_root, output_path, result)
+                if result and save_summary_result(workspace_root, output_path, result):
                     if 'summary' not in stat_data:
                         stat_data['summary'] = {}
                     stat_data['summary'][prompt_key] = {
@@ -783,8 +846,7 @@ if __name__ == "__main__":
                         sys.exit(0)
                     break
 
-                if result:
-                    save_analysis_result(output_dir, prompt_key, symbol, result)
+                if result and save_analysis_result(output_dir, prompt_key, symbol, result):
                     if prompt_key not in stat_data:
                         stat_data[prompt_key] = {}
                     stat_data[prompt_key][symbol] = {
