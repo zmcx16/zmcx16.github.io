@@ -1,0 +1,233 @@
+import json
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from google.genai import types
+
+import search_tools
+
+with patch.object(search_tools, "load_env_file"):
+    import build_ai_analysis as analysis
+
+
+REPORT = (
+    "# Analysis\n\n"
+    "**Market outlook** based on the available sources.\n\n"
+    "Revenue rose 12%, but future results remain uncertain. "
+    "Review earnings guidance and valuation before investing."
+)
+
+
+def response_with_parts(*parts, finish_reason=None):
+    return types.GenerateContentResponse(candidates=[
+        types.Candidate(
+            content=types.Content(role="model", parts=list(parts)),
+            finish_reason=finish_reason,
+        ),
+    ])
+
+
+def search_call(query="latest earnings"):
+    return types.Part.from_function_call(name="web_search", args={"query": query})
+
+
+class ExtractTextTests(unittest.TestCase):
+    def test_function_call_only_returns_empty_text_and_warning(self):
+        with self.assertLogs(level="WARNING") as logs:
+            text = analysis._extract_text_from_response(response_with_parts(search_call()))
+        self.assertEqual(text, "")
+        self.assertIn("function_call instead of text", "\n".join(logs.output))
+
+    def test_thought_and_non_text_parts_are_not_report_text(self):
+        response = response_with_parts(
+            types.Part(text="Private reasoning", thought=True),
+            search_call(),
+            types.Part.from_text(text="# Analysis\n"),
+            types.Part.from_text(text="Final report"),
+        )
+        self.assertEqual(analysis._extract_text_from_response(response), "# Analysis\nFinal report")
+
+    def test_thought_only_returns_empty_text(self):
+        with self.assertLogs(level="WARNING"):
+            text = analysis._extract_text_from_response(
+                response_with_parts(types.Part(text="Private reasoning", thought=True))
+            )
+        self.assertEqual(text, "")
+
+    def test_legacy_text_shapes_remain_supported(self):
+        for response in (REPORT, {"text": REPORT}, SimpleNamespace(output=[REPORT])):
+            with self.subTest(response=response):
+                self.assertEqual(analysis._extract_text_from_response(response), REPORT)
+
+    def test_non_text_objects_are_not_stringified(self):
+        for response in ({"function_call": {"name": "web_search"}},
+                         SimpleNamespace(output=[SimpleNamespace(content="not text")]),
+                         SimpleNamespace(content="not text")):
+            with self.subTest(response=response):
+                self.assertEqual(analysis._extract_text_from_response(response), "")
+
+
+class FinalSynthesisTests(unittest.TestCase):
+    def setUp(self):
+        self.search_service = Mock()
+        self.search_result = {
+            "query": "latest earnings",
+            "providers_used": ["tavily", "exa"],
+            "results": [{
+                "title": "Latest earnings",
+                "url": "https://example.com/earnings",
+                "published_date": "2026-12-20",
+                "snippet": "Revenue rose 12%.",
+            }],
+        }
+        self.search_service.search.return_value = self.search_result
+        self.tools = [search_tools.build_web_search_tool()]
+
+    def run_analysis(self, responses, *, search_mode="external", max_retries=3, max_search_calls=1):
+        client = SimpleNamespace(models=SimpleNamespace(
+            generate_content=lambda model, contents, config: None,
+        ))
+        with patch.object(analysis, "get_client", return_value=client), \
+                patch.object(analysis, "get_api_params", return_value={"temperature": 0.2}), \
+                patch.object(analysis, "_get_env_int", side_effect=lambda name, default: {
+                    "EXTERNAL_SEARCH_MAX_CALLS": max_search_calls,
+                    "EXTERNAL_SEARCH_MAX_ROUNDS": 2,
+                }.get(name, default)), \
+                patch.object(analysis, "_call_round_with_retry", side_effect=responses) as calls, \
+                patch.object(analysis.time, "sleep"):
+            result = analysis.call_gemini_api(
+                "Original report requirements", "unused", "test-model", self.tools,
+                max_retries=max_retries, search_mode=search_mode,
+                search_service=self.search_service,
+                system_instruction="Use web_search proactively.",
+            )
+        return result, calls
+
+    def assert_plain_synthesis(self, call):
+        prompt, config = call.args[3:5]
+        self.assertIsInstance(prompt, str)
+        self.assertIn("Original report requirements", prompt)
+        for key in ("tools", "tool_config", "automatic_function_calling"):
+            self.assertNotIn(key, config)
+        self.assertNotIn("Use web_search proactively", config["system_instruction"])
+        self.assertEqual(config["temperature"], 0.2)
+        self.assertIn("http_options", config)
+        references = prompt.split("<search_references>\n", 1)[1].split("\n</search_references>", 1)[0]
+        return json.loads(references)
+
+    def test_ignored_none_recovers_without_repeating_search(self):
+        result, calls = self.run_analysis([
+            response_with_parts(search_call(), search_call("over budget")),
+            response_with_parts(search_call("ignored NONE")),
+            response_with_parts(types.Part.from_text(text=REPORT)),
+        ])
+        self.assertEqual(result, REPORT)
+        self.assertEqual(calls.call_count, 3)
+        self.search_service.search.assert_called_once()
+        references = self.assert_plain_synthesis(calls.call_args_list[2])
+        self.assertEqual(references, [self.search_result])
+        self.assertNotIn("budget exhausted", calls.call_args_list[2].args[3])
+
+    def test_normal_report_does_not_trigger_plain_synthesis(self):
+        result, calls = self.run_analysis([
+            response_with_parts(search_call()),
+            response_with_parts(types.Part.from_text(text=REPORT)),
+        ])
+        self.assertEqual(result, REPORT)
+        self.assertEqual(calls.call_count, 2)
+        self.assertIsInstance(calls.call_args.args[3], list)
+        self.assertIn("tools", calls.call_args.args[4])
+        self.search_service.search.assert_called_once()
+
+    def test_search_results_from_every_round_are_preserved(self):
+        second_result = {**self.search_result, "query": "valuation"}
+        self.search_service.search.side_effect = [self.search_result, second_result]
+        result, calls = self.run_analysis([
+            response_with_parts(search_call()),
+            response_with_parts(search_call("valuation")),
+            response_with_parts(search_call()),
+            response_with_parts(types.Part.from_text(text=REPORT)),
+        ], max_search_calls=2)
+        self.assertEqual(result, REPORT)
+        self.assertEqual(self.assert_plain_synthesis(calls.call_args),
+                         [self.search_result, second_result])
+        self.assertEqual(self.search_service.search.call_count, 2)
+
+    def test_expanded_query_results_are_preserved(self):
+        result, calls = self.run_analysis([
+            response_with_parts(search_call(["earnings", "valuation"])),
+            response_with_parts(search_call()),
+            response_with_parts(types.Part.from_text(text=REPORT)),
+        ], max_search_calls=2)
+        self.assertEqual(result, REPORT)
+        references = self.assert_plain_synthesis(calls.call_args)
+        self.assertEqual(references[0]["queries"], ["earnings", "valuation"])
+        self.assertEqual(references[0]["results"], self.search_result["results"] * 2)
+        self.assertEqual(self.search_service.search.call_count, 2)
+
+    def test_all_final_retries_remain_plain_text(self):
+        result, calls = self.run_analysis([
+            response_with_parts(search_call()),
+            response_with_parts(search_call()),
+            response_with_parts(search_call()),
+            response_with_parts(types.Part.from_text(text=REPORT)),
+        ])
+        self.assertEqual(result, REPORT)
+        for call in calls.call_args_list[2:]:
+            self.assertEqual(self.assert_plain_synthesis(call), [self.search_result])
+        self.search_service.search.assert_called_once()
+
+    def test_truncated_response_uses_plain_synthesis(self):
+        result, calls = self.run_analysis([
+            response_with_parts(search_call()),
+            response_with_parts(types.Part.from_text(text=REPORT), finish_reason="MAX_TOKENS"),
+            response_with_parts(types.Part.from_text(text=REPORT)),
+        ])
+        self.assertEqual(result, REPORT)
+        self.assertEqual(self.assert_plain_synthesis(calls.call_args), [self.search_result])
+
+    def test_empty_search_and_provider_error_are_preserved(self):
+        self.search_result.update(results=[], error="No active search providers")
+        result, calls = self.run_analysis([
+            response_with_parts(search_call()),
+            response_with_parts(search_call()),
+            response_with_parts(types.Part.from_text(text=REPORT)),
+        ])
+        self.assertEqual(result, REPORT)
+        self.assertEqual(self.assert_plain_synthesis(calls.call_args), [self.search_result])
+
+    def test_invalid_response_before_any_search_can_recover(self):
+        result, calls = self.run_analysis([
+            response_with_parts(types.Part.from_text(text='{"not": "markdown"}')),
+            response_with_parts(types.Part.from_text(text=REPORT)),
+        ])
+        self.assertEqual(result, REPORT)
+        self.assertEqual(self.assert_plain_synthesis(calls.call_args), [])
+        self.search_service.search.assert_not_called()
+
+    def test_exhausted_validation_still_fails_explicitly(self):
+        with self.assertLogs(level="ERROR") as logs:
+            result, calls = self.run_analysis([
+                response_with_parts(search_call()),
+                response_with_parts(search_call()),
+                response_with_parts(search_call()),
+            ], max_retries=2)
+        self.assertIsNone(result)
+        self.assertEqual(calls.call_count, 3)
+        self.assertIn("Invalid markdown response after 2 retries", "\n".join(logs.output))
+        self.search_service.search.assert_called_once()
+
+    def test_non_external_mode_remains_unchanged(self):
+        result, calls = self.run_analysis([
+            response_with_parts(types.Part.from_text(text=REPORT)),
+        ], search_mode="google")
+        self.assertEqual(result, REPORT)
+        self.assertEqual(calls.call_count, 1)
+        self.assertEqual(calls.call_args.args[3], "Original report requirements")
+        self.assertEqual(calls.call_args.args[4]["tools"], self.tools)
+        self.search_service.search.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

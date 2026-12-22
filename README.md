@@ -11,6 +11,21 @@ Introduce zmcx16's side projects, hobbies and practice for front-end development
 ![image](https://github.com/zmcx16/zmcx16.github.io/blob/master/demo/demo1.png)
 
 
+# AI analysis
+
+In external-search mode, valid final Markdown responses keep the normal tool-round
+flow. If the final response is invalid, contains only function calls, or is
+truncated, synthesis retries use the original prompt and collected search data as
+plain text, without tools or function-call history. Source fields and search errors
+are preserved; retries do not repeat searches. Model switching and retry limits
+are unchanged, and synthesis can still fail if the model returns invalid output.
+
+Run the offline regression tests (no API calls or search credits required):
+
+```powershell
+python -m unittest discover -s .github\script -p test_build_ai_analysis.py -v
+```
+
 # Reference
   *  Template from yelp.github.io (https://github.com/Yelp/yelp.github.io) - Apache License, Version 2.0
   *  VincentGarreau, mmacheerpuppy / ParticlesJS (https://github.com/VincentGarreau/particles.js/) - MIT License
