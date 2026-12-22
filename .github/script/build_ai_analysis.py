@@ -160,9 +160,9 @@ def get_model_search_mode(model_cfg):
             return mode
     return "google" if model_cfg.get("use_tool") else "none"
 
-def resolve_tools_for_model(model_cfg, search_service=None):
-    """Build (search_mode, tools, system_instruction) for a model config."""
-    mode = get_model_search_mode(model_cfg)
+def resolve_tools_for_model(model_cfg, search_service=None, search_mode=None):
+    """Build tools for a model config, optionally overriding its search mode."""
+    mode = search_mode if search_mode is not None else get_model_search_mode(model_cfg)
     if mode == "google":
         return "google", [types.Tool(google_search=types.GoogleSearch())], None
     if mode == "external":
@@ -362,6 +362,12 @@ def parse_args():
         choices=['stock', 'summary'],
         default='stock',
         help='Type of analysis to perform: stock (per-stock analysis) or summary (portfolio summary prompts) (default: stock)'
+    )
+    parser.add_argument(
+        '--search-mode',
+        choices=['google', 'external', 'none'],
+        default=None,
+        help='Override search mode for all selected models (default: per-model settings)'
     )
     parser.add_argument(
         '--api-version',
@@ -939,7 +945,9 @@ if __name__ == "__main__":
 
                 try:
                     search_service = get_search_service()
-                    search_mode, tools, system_instruction = resolve_tools_for_model(model_cfg, search_service)
+                    search_mode, tools, system_instruction = resolve_tools_for_model(
+                        model_cfg, search_service, search_mode=args.search_mode
+                    )
 
                     enriched_prompt = build_summary_prompt_with_context(prompt, prompt_cfg, workspace_root)
                     # logging.info(f"Enriched prompt for '{prompt_key}': {enriched_prompt}...")
@@ -1067,9 +1075,11 @@ if __name__ == "__main__":
                                                 company_name=company_name if company_name is not None else '{company_name}')
 
                 try:
-                    # Respect per-model search mode ('google', 'external', or 'none')
+                    # Respect per-model settings unless the CLI overrides search mode.
                     search_service = get_search_service()
-                    search_mode, tools, system_instruction = resolve_tools_for_model(model_cfg, search_service)
+                    search_mode, tools, system_instruction = resolve_tools_for_model(
+                        model_cfg, search_service, search_mode=args.search_mode
+                    )
 
                     result = call_gemini_api(
                         prompt,

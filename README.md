@@ -13,6 +13,11 @@ Introduce zmcx16's side projects, hobbies and practice for front-end development
 
 # AI analysis
 
+Use `--search-mode none` to disable search tools for all selected models.
+`--search-mode google` and `--search-mode external` explicitly select a search
+provider mode; omitting the option preserves per-model settings. The workflow
+disables search only for watch-list analysis.
+
 In external-search mode, valid final Markdown responses keep the normal tool-round
 flow. If the final response is invalid, contains only function calls, or is
 truncated, synthesis retries use the original prompt and collected search data as

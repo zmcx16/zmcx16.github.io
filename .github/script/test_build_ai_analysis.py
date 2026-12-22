@@ -67,6 +67,53 @@ class ExtractTextTests(unittest.TestCase):
             with self.subTest(response=response):
                 self.assertEqual(analysis._extract_text_from_response(response), "")
 
+class SearchModeTests(unittest.TestCase):
+    def test_cli_search_mode_defaults_to_model_settings(self):
+        with patch.object(analysis.sys, "argv", ["build_ai_analysis.py"]):
+            self.assertIsNone(analysis.parse_args().search_mode)
+
+    def test_watch_list_cli_accepts_no_search(self):
+        with patch.object(analysis.sys, "argv", [
+            "build_ai_analysis.py", "--stock-list", "watch_stock_list",
+            "--update-threshold-days", "30", "--search-mode", "none",
+        ]):
+            args = analysis.parse_args()
+        self.assertEqual(args.search_mode, "none")
+        self.assertEqual(args.stock_list, "watch_stock_list")
+        self.assertEqual(args.update_threshold_days, 30)
+
+    def test_none_disables_tools_for_every_model(self):
+        service = Mock()
+        for config in analysis.MODEL_LIST.values():
+            with self.subTest(config=config):
+                self.assertEqual(
+                    analysis.resolve_tools_for_model(config, service, search_mode="none"),
+                    ("none", [], None),
+                )
+        service.has_available_provider.assert_not_called()
+
+    def test_default_preserves_external_and_google_tools(self):
+        service = Mock()
+        service.has_available_provider.return_value = True
+        for mode in ("external", "google"):
+            with self.subTest(mode=mode):
+                resolved_mode, tools, _ = analysis.resolve_tools_for_model(
+                    {"search_mode": mode}, service
+                )
+                self.assertEqual(resolved_mode, mode)
+                self.assertTrue(tools)
+
+    def test_explicit_search_modes_override_model_settings(self):
+        service = Mock()
+        service.has_available_provider.return_value = True
+        for mode in ("external", "google"):
+            with self.subTest(mode=mode):
+                resolved_mode, tools, _ = analysis.resolve_tools_for_model(
+                    {"search_mode": "none"}, service, search_mode=mode
+                )
+                self.assertEqual(resolved_mode, mode)
+                self.assertTrue(tools)
+
 
 class FinalSynthesisTests(unittest.TestCase):
     def setUp(self):
