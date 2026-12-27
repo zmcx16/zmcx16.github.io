@@ -586,7 +586,7 @@ def call_gemini_api(
     api_timeout = _get_env_int('GEMINI_API_TIMEOUT', 300)
     use_external_loop = (search_mode == "external" and bool(tools) and search_service is not None)
     max_rounds = _get_env_int('EXTERNAL_SEARCH_MAX_ROUNDS', 2)
-    max_search_calls = _get_env_int('EXTERNAL_SEARCH_MAX_CALLS', 3)
+    max_search_calls = _get_env_int('EXTERNAL_SEARCH_MAX_CALLS', 10)
 
     gen_func = getattr(client.models, 'generate_content', None)
     if gen_func is None:
