@@ -333,6 +333,15 @@ def _execute_tool_calls(function_calls, search_service, remaining_calls):
         )
     return response_parts, remaining_calls
 
+def _positive_int(value):
+    try:
+        number = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return number
+
 def parse_args():
     parser = argparse.ArgumentParser(description='AI Analysis Script for Stock Data')
     parser.add_argument(
@@ -347,6 +356,12 @@ def parse_args():
         type=int,
         default=7,
         help='Number of days before re-analyzing a stock (default: 7)'
+    )
+    parser.add_argument(
+        '--max-stock-tasks',
+        type=_positive_int,
+        default=None,
+        help='Maximum number of stock/prompt analysis tasks in stock mode (default: no limit)'
     )
     parser.add_argument(
         '--models',
@@ -756,6 +771,31 @@ def should_update(stat_data, prompt_key, symbol, threshold_days=7):
         logging.warning(f'Failed to parse last_update_time for {symbol}: {ex}')
         return True
 
+def _build_stock_tasks(stock_list, stock_prompts, stat_data, threshold_days, max_tasks):
+    def task_sort_key(task):
+        last_update_str = stat_data.get(task['prompt_key'], {}).get(task['symbol'], {}).get('last_update_time')
+        if not last_update_str:
+            return datetime.min
+        try:
+            return datetime.fromisoformat(last_update_str)
+        except Exception:
+            return datetime.min
+
+    tasks = []
+    for prompt_key, prompt_template in stock_prompts.items():
+        for symbol in stock_list:
+            if should_update(stat_data, prompt_key, symbol, threshold_days):
+                tasks.append({
+                    'prompt_key': prompt_key,
+                    'prompt_template': prompt_template,
+                    'symbol': symbol,
+                })
+    tasks.sort(key=task_sort_key)
+    eligible_task_count = len(tasks)
+    if max_tasks is not None:
+        tasks = tasks[:max_tasks]
+    return tasks, eligible_task_count
+
 def should_update_summary(stat_data, prompt_key, threshold_days=7):
     summary_stat = stat_data.get('summary', {})
     if prompt_key not in summary_stat:
@@ -1020,33 +1060,19 @@ if __name__ == "__main__":
         logging.info(f"Selected models: {', '.join(filtered_model_list.keys())}")
         logging.info(f"Stock list: {', '.join(stock_list)}")
 
-        # Build task list (only tasks that need to be updated)
-        def _task_sort_key(task):
-            last_update_str = stat_data.get(task['prompt_key'], {}).get(task['symbol'], {}).get('last_update_time')
-            if not last_update_str:
-                return datetime.min
-            try:
-                return datetime.fromisoformat(last_update_str)
-            except Exception:
-                return datetime.min
-
-        tasks = []
-        for prompt_key, prompt_template in prompts.items():
-            for symbol in stock_list:
-                if should_update(stat_data, prompt_key, symbol, update_threshold_days):
-                    tasks.append({
-                        'prompt_key': prompt_key,
-                        'prompt_template': prompt_template,
-                        'symbol': symbol
-                    })
-        tasks.sort(key=_task_sort_key)
+        tasks, eligible_task_count = _build_stock_tasks(
+            stock_list, prompts, stat_data, update_threshold_days, args.max_stock_tasks
+        )
 
         total_tasks = len(tasks)
         total_calls = len(stock_list) * len(prompts)
-        skipped_count = total_calls - total_tasks
+        skipped_count = total_calls - eligible_task_count
+        deferred_count = eligible_task_count - total_tasks
         updated_count = 0
 
         logging.info(f"Total tasks: {total_tasks} to process, {skipped_count} already up-to-date")
+        if deferred_count:
+            logging.info(f"Deferred {deferred_count} stock/prompt task(s) beyond the {args.max_stock_tasks}-task limit")
 
         # Try each model in the list (filtered_model_list is a dict -> model_name: config)
         task_idx = 0

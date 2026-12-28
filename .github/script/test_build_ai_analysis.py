@@ -1,5 +1,6 @@
 import json
 import unittest
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -82,6 +83,25 @@ class SearchModeTests(unittest.TestCase):
         self.assertEqual(args.stock_list, "watch_stock_list")
         self.assertEqual(args.update_threshold_days, 30)
 
+    def test_max_stock_tasks_cli_defaults_to_unlimited(self):
+        with patch.object(analysis.sys, "argv", ["build_ai_analysis.py"]):
+            self.assertIsNone(analysis.parse_args().max_stock_tasks)
+
+    def test_hold_list_cli_accepts_max_stock_tasks(self):
+        with patch.object(analysis.sys, "argv", [
+            "build_ai_analysis.py", "--update-threshold-days", "7", "--max-stock-tasks", "30",
+        ]):
+            args = analysis.parse_args()
+        self.assertEqual(args.max_stock_tasks, 30)
+
+    def test_max_stock_tasks_rejects_non_positive_and_non_integer_values(self):
+        for value in ("0", "-1", "abc"):
+            with self.subTest(value=value), \
+                    patch.object(analysis.sys, "argv", ["build_ai_analysis.py", "--max-stock-tasks", value]), \
+                    patch("sys.stderr"), self.assertRaises(SystemExit) as error:
+                analysis.parse_args()
+            self.assertEqual(error.exception.code, 2)
+
     def test_none_disables_tools_for_every_model(self):
         service = Mock()
         for config in analysis.MODEL_LIST.values():
@@ -113,6 +133,46 @@ class SearchModeTests(unittest.TestCase):
                 )
                 self.assertEqual(resolved_mode, mode)
                 self.assertTrue(tools)
+
+
+class StockTaskLimitTests(unittest.TestCase):
+    def setUp(self):
+        self.symbols = [f"STOCK{i:02}" for i in range(20)]
+        self.prompts = {"first": "first prompt", "second": "second prompt"}
+
+    def test_limit_is_30_stock_prompt_pairs_not_30_stocks(self):
+        tasks, eligible = analysis._build_stock_tasks(self.symbols, self.prompts, {}, 7, 30)
+        self.assertEqual(eligible, 40)
+        self.assertEqual(len(tasks), 30)
+        self.assertEqual(len({task["symbol"] for task in tasks}), 20)
+        self.assertEqual([task["prompt_key"] for task in tasks].count("first"), 20)
+        self.assertEqual([task["prompt_key"] for task in tasks].count("second"), 10)
+
+    def test_completed_pairs_are_skipped_next_run_not_entire_stocks(self):
+        first, _ = analysis._build_stock_tasks(self.symbols, self.prompts, {}, 7, 30)
+        stat = {}
+        for task in first:
+            stat.setdefault(task["prompt_key"], {})[task["symbol"]] = {
+                "last_update_time": datetime.now().isoformat(),
+            }
+        remaining, eligible = analysis._build_stock_tasks(self.symbols, self.prompts, stat, 7, 30)
+        self.assertEqual(eligible, 10)
+        self.assertEqual([(t["prompt_key"], t["symbol"]) for t in remaining],
+                         [("second", symbol) for symbol in self.symbols[10:]])
+
+    def test_oldest_tasks_first_and_unlimited_preserves_all(self):
+        stat = {
+            "first": {
+                "STOCK00": {"last_update_time": "2000-01-02T00:00:00"},
+                "STOCK01": {"last_update_time": "2000-01-01T00:00:00"},
+            },
+        }
+        tasks, eligible = analysis._build_stock_tasks(self.symbols[:2], {"first": "prompt"}, stat, 7, 1)
+        self.assertEqual(eligible, 2)
+        self.assertEqual([task["symbol"] for task in tasks], ["STOCK01"])
+        tasks, eligible = analysis._build_stock_tasks(self.symbols[:2], {"first": "prompt"}, stat, 7, None)
+        self.assertEqual(eligible, 2)
+        self.assertEqual([task["symbol"] for task in tasks], ["STOCK01", "STOCK00"])
 
 
 class FinalSynthesisTests(unittest.TestCase):

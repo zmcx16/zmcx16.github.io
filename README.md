@@ -18,6 +18,13 @@ Use `--search-mode none` to disable search tools for all selected models.
 provider mode; omitting the option preserves per-model settings. The workflow
 disables search only for watch-list analysis.
 
+Pass `--max-stock-tasks 30` in stock mode to select at most 30 pending
+stock/prompt analysis tasks in one run, ordered by oldest update first. Each
+stock/prompt pair counts separately, so a stock may have prompts deferred to a
+later run. Successfully updated tasks are skipped until their update threshold
+expires; failed tasks remain eligible. The limit does not cap API calls or retries.
+The workflow applies this limit to hold-list analysis only.
+
 In external-search mode, valid final Markdown responses keep the normal tool-round
 flow. If the final response is invalid, contains only function calls, or is
 truncated, synthesis retries use the original prompt and collected search data as
