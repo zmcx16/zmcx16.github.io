@@ -279,6 +279,12 @@
          "strike":80
       },
       {
+         "symbol":"ISRG",
+         "type":"put",
+         "expiry":"2027-01-15",
+         "strike":380
+      },
+      {
          "symbol":"KBR",
          "type":"put",
          "expiry":"2027-01-15",
@@ -289,6 +295,18 @@
          "type":"put",
          "expiry":"2027-01-15",
          "strike":115
+      },
+      {
+         "symbol":"PODD",
+         "type":"put",
+         "expiry":"2027-01-15",
+         "strike":125
+      },
+      {
+         "symbol":"PYPL",
+         "type":"put",
+         "expiry":"2027-01-15",
+         "strike":50
       },
       {
          "symbol":"T",
